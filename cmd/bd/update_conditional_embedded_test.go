@@ -138,12 +138,9 @@ func TestEmbeddedUpdateIfGuardsCLI(t *testing.T) {
 	})
 }
 
-// TestEmbeddedUpdateIfGuardsFlagValidation drives the CLI-surface rules that keep the
-// guard contract unambiguous: guards cannot combine with --claim (which is its
-// own compare-and-set), guards require a field update to ride on (label-only
-// edits run outside the guarded transaction), and an --if-status typo is
-// rejected up front instead of mismatching forever. Every rejection must write
-// nothing.
+// TestEmbeddedUpdateIfGuardsFlagValidation keeps assignee and status guards
+// separate from claim eligibility and requires a field mutation for ordinary
+// guarded updates. Invalid status names must fail without writing.
 func TestEmbeddedUpdateIfGuardsFlagValidation(t *testing.T) {
 	if os.Getenv("BEADS_TEST_EMBEDDED_DOLT") != "1" {
 		t.Skip("set BEADS_TEST_EMBEDDED_DOLT=1 to run embedded dolt integration tests")

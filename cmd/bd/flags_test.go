@@ -10,6 +10,63 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func TestClaimRevisionGuardInputs(t *testing.T) {
+	for _, route := range []string{"direct", "proxied"} {
+		t.Run(route, func(t *testing.T) {
+			for _, tc := range []struct {
+				name      string
+				args      []string
+				wantError string
+			}{
+				{"claim alone", []string{"--claim", "--if-revision", "9007199254740993"}, ""},
+				{"claim and metadata", []string{"--claim", "--if-revision", "9007199254740993", "--metadata", `{"state":{"generation":"one"}}`}, ""},
+				{"assignee guard conflicts", []string{"--claim", "--if-revision", "9007199254740993", "--if-assignee", ""}, "--claim"},
+				{"invalid revision", []string{"--claim", "--if-revision", "9223372036854775808"}, "--if-revision"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					cmd := &cobra.Command{Use: "update"}
+					cmd.Flags().Bool("claim", false, "")
+					cmd.Flags().String("if-revision", "", "")
+					cmd.Flags().String("if-assignee", "", "")
+					cmd.Flags().String("metadata", "", "")
+					if err := cmd.ParseFlags(tc.args); err != nil {
+						t.Fatal(err)
+					}
+					var revision *int64
+					var err error
+					stderr := captureStderr(t, func() {
+						if route == "direct" {
+							fields := map[string]interface{}{}
+							if cmd.Flags().Changed("metadata") {
+								fields["metadata"] = `{"state":{"generation":"one"}}`
+							}
+							_, _, revision, err = updateGuardsFromFlags(cmd, true, fields)
+						} else {
+							var in *updateInput
+							in, err = gatherUpdateInput(t.Context(), cmd)
+							if err == nil {
+								revision = in.ifRevision
+								if !in.claim || isUpdateInputNoop(in) {
+									t.Fatal("claim was dropped or classified as a no-op")
+								}
+							}
+						}
+					})
+					if tc.wantError != "" {
+						if err == nil || !strings.Contains(stderr, tc.wantError) {
+							t.Fatalf("error = %v, stderr = %q, want %q", err, stderr, tc.wantError)
+						}
+						return
+					}
+					if err != nil || revision == nil || *revision != 9007199254740993 {
+						t.Fatalf("revision = %v, error = %v; want the exact claim revision", revision, err)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestReadBodyFile(t *testing.T) {
 	t.Run("ReadFromFile", func(t *testing.T) {
 		tmpDir := t.TempDir()

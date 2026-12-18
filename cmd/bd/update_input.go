@@ -280,11 +280,8 @@ func gatherUpdateInput(ctx context.Context, cmd *cobra.Command) (*updateInput, e
 	// (leaseTTLFromFlags); an absent --ttl reads as 0, the store's default.
 	in.leaseTTL, _ = cmd.Flags().GetDuration(leaseTTLFlagName)
 
-	// bd-wsqvw conditional-update guards, mirroring the non-proxied path's
-	// updateGuardsFromFlags rules: Changed()-detected presence (so
-	// `--if-assignee ""` guards on unassigned), --if-status validated against
-	// the live status set, mutually exclusive with --claim, and requiring a
-	// field update to ride on.
+	// These rules must match updateGuardsFromFlags: a revision may guard a
+	// claim, whose eligibility rules own the assignee and status conditions.
 	if cmd.Flags().Changed("if-assignee") {
 		v, _ := cmd.Flags().GetString("if-assignee")
 		in.ifAssignee = &v
@@ -304,10 +301,10 @@ func gatherUpdateInput(ctx context.Context, cmd *cobra.Command) (*updateInput, e
 		return nil, err
 	}
 	if in.ifAssignee != nil || in.ifStatus != nil || in.ifRevision != nil {
-		if in.claim {
-			return nil, HandleErrorRespectJSON("cannot combine --if-assignee/--if-status/--if-revision with --claim (--claim is already an atomic compare-and-set)")
+		if in.claim && (in.ifAssignee != nil || in.ifStatus != nil) {
+			return nil, HandleErrorRespectJSON("cannot combine --if-assignee/--if-status with --claim (--claim is already an atomic compare-and-set)")
 		}
-		if len(in.fields) == 0 && !in.hasAppendNotes && len(in.mergeMetadataIn) == 0 && len(in.setMetadata) == 0 && len(in.unsetMetadata) == 0 {
+		if !in.claim && len(in.fields) == 0 && !in.hasAppendNotes && len(in.mergeMetadataIn) == 0 && len(in.setMetadata) == 0 && len(in.unsetMetadata) == 0 {
 			return nil, HandleErrorRespectJSON("--if-assignee/--if-status/--if-revision require at least one field update (e.g. -a, -s); label and parent edits are not covered by the guard")
 		}
 	}

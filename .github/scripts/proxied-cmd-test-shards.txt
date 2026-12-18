@@ -173,6 +173,7 @@
 34 18 TestProxiedServerMolShow
 34 18 TestProxiedServerWispCreateRejectsEnumViolatingVar
 
+34 19 TestProxiedServerClaimRevisionParity
 34 19 TestProxiedServerCreate
 34 19 TestProxiedServerMolCurrent
 34 19 TestProxiedServerServeBatchClose

@@ -1168,9 +1168,8 @@ func TestParityUpdateGuardsRequireFieldUpdate(t *testing.T) {
 	}
 }
 
-// TestParityUpdateGuardsRejectClaim pins the third pre-write short-circuit
-// (cmd/bd/update.go:785-787): guards combined with --claim exit 1 before any
-// write.
+// TestParityUpdateGuardsRejectClaim keeps the status guard from bypassing
+// claim eligibility. The refusal must precede every write.
 func TestParityUpdateGuardsRejectClaim(t *testing.T) {
 	env := newParityEnv(t)
 	env.seed("test-upd7", "Guard vs claim", nil)
@@ -1184,7 +1183,7 @@ func TestParityUpdateGuardsRejectClaim(t *testing.T) {
 	if res.exitCode != 1 {
 		t.Fatalf("exit = %d, want 1; stderr=%s", res.exitCode, res.stderr)
 	}
-	const want = "Error: cannot combine --if-assignee/--if-status/--if-revision with --claim (--claim is already an atomic compare-and-set)\n"
+	const want = "Error: cannot combine --if-assignee/--if-status with --claim (--claim is already an atomic compare-and-set)\n"
 	if res.stderr != want {
 		t.Errorf("stderr = %q, want %q", res.stderr, want)
 	}

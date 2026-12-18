@@ -12,6 +12,14 @@
 
 **Docs:** https://beads.gascity.com/
 
+**Contents:** [Quick start](#-quick-start) · [Features](#-features) ·
+[Commands](#-essential-commands) · [Hierarchy](#-hierarchy--workflow) ·
+[Installation](#-installation) · [Security](#security-and-verification) ·
+[Storage](#-storage-modes) · [Schema guard](#schema-version-guard) ·
+[HTTP backend](#-http-backend-experimental) · [Compacting rules](#-compacting-claude-rules) ·
+[GitHub sync](#-github-issues-sync) · [Community tools](#-community-tools) ·
+[Git-free usage](#-git-free-usage) · [Documentation](#-documentation)
+
 Beads provides a persistent, structured memory for coding agents. It replaces messy markdown plans with a dependency-aware graph, allowing agents to handle long-horizon tasks without losing context.
 
 ```mermaid
@@ -78,6 +86,23 @@ This project uses bd (beads) for issue tracking.
 | `bd prime` | Print agent workflow context and persistent memories. |
 | `bd remember "a project insight"` | Store project memory that `bd prime` injects later. |
 | `bd remember some-key` | Recall an exact key, including long and dotted ones like `api.v2`; a missing key fails without storing anything. Use `--key some-key` to write single-word content, and `bd recall` for keys with other characters. |
+
+When a claim depends on a previously read issue, keep the decimal-string
+`revision` from `bd show <id> --json` and pass it to the claim:
+
+```bash
+issue_id=bd-a1b2
+revision=$(bd show "$issue_id" --json | jq -r '.[0].revision')
+bd update "$issue_id" --claim --if-revision "$revision" \
+  --metadata '{"worker_generation":"example"}' --add-label working
+```
+
+The claim checks eligibility and applies its companion patch in one transaction.
+A stale revision exits 13 without writing. Re-read the issue before deciding
+whether to try again. A blocker added after the read can prevent the claim even
+when the revision is unchanged. The revision guard also works with a claim that
+has no companion patch. `--if-assignee` and `--if-status` cannot accompany
+`--claim`.
 
 Date flags such as `--defer`, `--due`, `bd defer --until` and `--created-after`
 take compact durations from now (`+6h`, `-1d`), natural language (`tomorrow`,

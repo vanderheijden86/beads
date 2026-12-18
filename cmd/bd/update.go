@@ -428,10 +428,8 @@ pointless).`,
 			return nil
 		}
 
-		// Conditional-update guards (bd-wsqvw, and A8's --if-revision,
-		// beads#4682): validated against the same status set as --status,
-		// mutually exclusive with --claim (which is its own compare-and-set),
-		// and only meaningful with a field update to ride on.
+		// A revision can guard the snapshot used to decide a claim. Assignee
+		// and status guards conflict with the claim's eligibility rules.
 		ifAssignee, ifStatus, ifRevision, err := updateGuardsFromFlags(cmd, claimFlag, updates)
 		if err != nil {
 			return err
@@ -1081,18 +1079,12 @@ func toJSONValue(s string) json.RawMessage {
 	return storage.MetadataEditValue(s)
 }
 
-// updateGuardsFromFlags reads the bd-wsqvw conditional-update guards
-// (--if-assignee/--if-status) and A8's --if-revision (beads#4682) with
-// presence detected via Changed(), so `--if-assignee ""` is a real guard
-// meaning "expected unassigned" rather than "no guard" (the unclaim.go
-// idiom). It rejects combining any guard with --claim (--claim is its own
-// compare-and-set with claim-pool semantics; the guards would silently
-// duplicate or contradict it) and guards with no regular field update to ride
-// on (the CAS applies to the issues-row UPDATE; label and parent edits run
-// outside it and would not be guarded). An --if-status value is validated
-// against the same built-in + custom status set as --status, so a typo fails
-// fast instead of mismatching forever; --if-revision is validated as a
-// decimal int64 the same way.
+// updateGuardsFromFlags detects presence through Changed(), so an explicitly
+// empty assignee means "expected unassigned". Claim eligibility owns the
+// assignee and status preconditions, but a revision independently guards the
+// caller's snapshot. A claim itself supplies the required row mutation.
+// Without a claim, guards require a field update because label-only edits do
+// not advance the row revision.
 func updateGuardsFromFlags(cmd *cobra.Command, claimFlag bool, updates map[string]interface{}) (ifAssignee, ifStatus *string, ifRevision *int64, err error) {
 	if cmd.Flags().Changed("if-assignee") {
 		v, _ := cmd.Flags().GetString("if-assignee")
@@ -1118,8 +1110,8 @@ func updateGuardsFromFlags(cmd *cobra.Command, claimFlag bool, updates map[strin
 	if ifAssignee == nil && ifStatus == nil && ifRevision == nil {
 		return nil, nil, nil, nil
 	}
-	if claimFlag {
-		return nil, nil, nil, HandleErrorRespectJSON("cannot combine --if-assignee/--if-status/--if-revision with --claim (--claim is already an atomic compare-and-set)")
+	if claimFlag && (ifAssignee != nil || ifStatus != nil) {
+		return nil, nil, nil, HandleErrorRespectJSON("cannot combine --if-assignee/--if-status with --claim (--claim is already an atomic compare-and-set)")
 	}
 	hasFieldUpdate := false
 	for k := range updates {
@@ -1129,7 +1121,7 @@ func updateGuardsFromFlags(cmd *cobra.Command, claimFlag bool, updates map[strin
 			hasFieldUpdate = true
 		}
 	}
-	if !hasFieldUpdate {
+	if !hasFieldUpdate && !claimFlag {
 		return nil, nil, nil, HandleErrorRespectJSON("--if-assignee/--if-status/--if-revision require at least one field update (e.g. -a, -s); label and parent edits are not covered by the guard")
 	}
 	return ifAssignee, ifStatus, ifRevision, nil
